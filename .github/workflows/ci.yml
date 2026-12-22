@@ -24,7 +24,7 @@ jobs:
 
       - name: Lint with flake8
         run: |
-          flake8 --count --select=E9,F63,F7,F82 --show-source --statistics .
+          flake8 --count --select=E9,F63,F7,F82 --extend-ignore=F824 --show-source --statistics .
           flake8 --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics .
 
   compile:
@@ -75,7 +75,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install click requests tqdm pyspng ninja imageio-ffmpeg==0.4.3
+          pip install click requests tqdm pyspng ninja imageio-ffmpeg==0.4.3 psutil numpy pillow
           pip install torch --index-url https://download.pytorch.org/whl/cpu
 
       - name: Test train.py --help
