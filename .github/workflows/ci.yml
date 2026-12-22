@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [google-colab, main, master]
+  pull_request:
+    branches: [google-colab, main, master]
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          pip install flake8
+
+      - name: Lint with flake8
+        run: |
+          flake8 --count --select=E9,F63,F7,F82 --show-source --statistics .
+          flake8 --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics .
+
+  compile:
+    name: Compile Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Compile all Python files
+        run: |
+          python -m py_compile $(find . -name '*.py' -not -path './.git/*')
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install test dependencies
+        run: |
+          pip install -r requirements-test.txt
+          pip install click requests tqdm numpy pillow
+
+      - name: Run tests
+        run: |
+          python -m pytest tests/ -v
+
+  help-smoke:
+    name: CLI Smoke Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          pip install click requests tqdm pyspng ninja imageio-ffmpeg==0.4.3
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Test train.py --help
+        run: |
+          python train.py --help
+
+      - name: Test generate.py --help
+        run: |
+          python generate.py --help
+
+      - name: Test dataset_tool.py --help
+        run: |
+          python dataset_tool.py --help

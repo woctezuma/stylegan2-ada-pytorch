@@ -7,7 +7,18 @@
 - allow to **manually** set the resume value of the augmentation strength,
 - add config `auto_norp` to replicate the `auto` config without EMA rampup,
 - allow to override mapping net depth with the command-line argument `--cfg_map`,
-- allow to enforce CIFAR-specific architecture tuning with the command-line argument `--cifar_tune`.
+- allow to enforce CIFAR-specific architecture tuning with the command-line argument `--cifar_tune`,
+- add `--drive_backup` to automatically back up checkpoints to Google Drive,
+- add type hints and `pathlib` support,
+- add test suite for resume logic,
+- add CI/CD with GitHub Actions.
+
+## Documentation
+
+- **[Fork Features](docs/FORK_FEATURES.md)** — Detailed guide to all fork-specific features with examples
+- **[Colab Guide](docs/COLAB_GUIDE.md)** — Recommended settings and tips for Google Colab
+- **[Migrating from Upstream](docs/MIGRATING_FROM_UPSTREAM.md)** — Transition guide from NVlabs/stylegan2-ada-pytorch
+- **[Colab Notebook](notebooks/train_colab.ipynb)** — Ready-to-run notebook for Google Colab
 
 ## StyleGAN2-ADA &mdash; Official PyTorch implementation
 

@@ -17,6 +17,9 @@ import tempfile
 import torch
 import dnnlib
 
+from pathlib import Path
+from typing import Optional, Tuple, Any
+
 from training import training_loop
 from metrics import metric_main
 from torch_utils import training_stats
@@ -31,42 +34,45 @@ class UserError(Exception):
 
 def setup_training_loop_kwargs(
     # General options (not included in desc).
-    gpus       = None, # Number of GPUs: <int>, default = 1 gpu
-    snap       = None, # Snapshot interval: <int>, default = 50 ticks
-    metrics    = None, # List of metric names: [], ['fid50k_full'] (default), ...
-    seed       = None, # Random seed: <int>, default = 0
+    gpus: Optional[int] = None, # Number of GPUs: <int>, default = 1 gpu
+    snap: Optional[int] = None, # Snapshot interval: <int>, default = 50 ticks
+    metrics: Optional[list] = None, # List of metric names: [], ['fid50k_full'] (default), ...
+    seed: Optional[int] = None, # Random seed: <int>, default = 0
 
     # Dataset.
-    data       = None, # Training dataset (required): <path>
-    cond       = None, # Train conditional model based on dataset labels: <bool>, default = False
-    subset     = None, # Train with only N images: <int>, default = all
-    mirror     = None, # Augment dataset with x-flips: <bool>, default = False
+    data: Optional[str] = None, # Training dataset (required): <path>
+    cond: Optional[bool] = None, # Train conditional model based on dataset labels: <bool>, default = False
+    subset: Optional[int] = None, # Train with only N images: <int>, default = all
+    mirror: Optional[bool] = None, # Augment dataset with x-flips: <bool>, default = False
 
     # Base config.
-    cfg        = None, # Base config: 'auto' (default), 'stylegan2', 'paper256', 'paper512', 'paper1024', 'cifar'
-    cifar_tune = None, # Enforce CIFAR-specific architecture tuning: <bool>, default = False
-    gamma      = None, # Override R1 gamma: <float>
-    kimg       = None, # Override training duration: <int>
-    batch      = None, # Override batch size: <int>
-    cfg_map    = None, # Override config map: <int>, default = depends on cfg
+    cfg: Optional[str] = None, # Base config: 'auto' (default), 'stylegan2', 'paper256', 'paper512', 'paper1024', 'cifar'
+    cifar_tune: Optional[bool] = None, # Enforce CIFAR-specific architecture tuning: <bool>, default = False
+    gamma: Optional[float] = None, # Override R1 gamma: <float>
+    kimg: Optional[int] = None, # Override training duration: <int>
+    batch: Optional[int] = None, # Override batch size: <int>
+    cfg_map: Optional[int] = None, # Override config map: <int>, default = depends on cfg
 
     # Discriminator augmentation.
-    aug        = None, # Augmentation mode: 'ada' (default), 'noaug', 'fixed'
-    p          = None, # Specify p for 'fixed' (required): <float>
-    target     = None, # Override ADA target for 'ada': <float>, default = depends on aug
-    augpipe    = None, # Augmentation pipeline: 'blit', 'geom', 'color', 'filter', 'noise', 'cutout', 'bg', 'bgc' (default), ..., 'bgcfnc'
+    aug: Optional[str] = None, # Augmentation mode: 'ada' (default), 'noaug', 'fixed'
+    p: Optional[float] = None, # Specify p for 'fixed' (required): <float>
+    target: Optional[float] = None, # Override ADA target for 'ada': <float>, default = depends on aug
+    augpipe: Optional[str] = None, # Augmentation pipeline: 'blit', 'geom', 'color', 'filter', 'noise', 'cutout', 'bg', 'bgc' (default), ..., 'bgcfnc'
 
     # Transfer learning.
-    resume     = None, # Load previous network: 'noresume' (default), 'ffhq256', 'ffhq512', 'ffhq1024', 'celebahq256', 'lsundog256', <file>, <url>
-    freezed    = None, # Freeze-D: <int>, default = 0 discriminator layers
+    resume: Optional[str] = None, # Load previous network: 'noresume' (default), 'ffhq256', 'ffhq512', 'ffhq1024', 'celebahq256', 'lsundog256', <file>, <url>
+    freezed: Optional[int] = None, # Freeze-D: <int>, default = 0 discriminator layers
 
     # Performance options (not included in desc).
-    fp32       = None, # Disable mixed-precision training: <bool>, default = False
-    nhwc       = None, # Use NHWC memory format with FP16: <bool>, default = False
-    allow_tf32 = None, # Allow PyTorch to use TF32 for matmul and convolutions: <bool>, default = False
-    nobench    = None, # Disable cuDNN benchmarking: <bool>, default = False
-    workers    = None, # Override number of DataLoader workers: <int>, default = 3
-):
+    fp32: Optional[bool] = None, # Disable mixed-precision training: <bool>, default = False
+    nhwc: Optional[bool] = None, # Use NHWC memory format with FP16: <bool>, default = False
+    allow_tf32: Optional[bool] = None, # Allow PyTorch to use TF32 for matmul and convolutions: <bool>, default = False
+    nobench: Optional[bool] = None, # Disable cuDNN benchmarking: <bool>, default = False
+    workers: Optional[int] = None, # Override number of DataLoader workers: <int>, default = 3
+
+    # Colab options.
+    drive_backup: Optional[str] = None, # Backup checkpoints to Google Drive directory: <path>
+) -> Tuple[str, dnnlib.EasyDict]:
     args = dnnlib.EasyDict()
 
     # ------------------------------------------
@@ -372,16 +378,24 @@ def setup_training_loop_kwargs(
             raise UserError('--workers must be at least 1')
         args.data_loader_kwargs.num_workers = workers
 
+    # -----------------
+    # Colab: drive_backup
+    # -----------------
+
+    if drive_backup is not None:
+        assert isinstance(drive_backup, str)
+        args.drive_backup_dir = drive_backup
+
     return desc, args
 
 #----------------------------------------------------------------------------
 
 def subprocess_fn(rank, args, temp_dir):
-    dnnlib.util.Logger(file_name=os.path.join(args.run_dir, 'log.txt'), file_mode='a', should_flush=True)
+    dnnlib.util.Logger(file_name=str(Path(args.run_dir) / 'log.txt'), file_mode='a', should_flush=True)
 
     # Init torch.distributed.
     if args.num_gpus > 1:
-        init_file = os.path.abspath(os.path.join(temp_dir, '.torch_distributed_init'))
+        init_file = str((Path(temp_dir) / '.torch_distributed_init').resolve())
         if os.name == 'nt':
             init_method = 'file:///' + init_file.replace('\\', '/')
             torch.distributed.init_process_group(backend='gloo', init_method=init_method, rank=rank, world_size=args.num_gpus)
@@ -453,6 +467,9 @@ class CommaSeparatedList(click.ParamType):
 @click.option('--allow-tf32', help='Allow PyTorch to use TF32 internally', type=bool, metavar='BOOL')
 @click.option('--workers', help='Override number of DataLoader workers', type=int, metavar='INT')
 
+# Colab options.
+@click.option('--drive_backup', help='Backup checkpoints to Google Drive directory', metavar='PATH')
+
 def main(ctx, outdir, dry_run, **config_kwargs):
     """Train a GAN using the techniques described in the paper
     "Training Generative Adversarial Networks with Limited Data".
@@ -506,14 +523,15 @@ def main(ctx, outdir, dry_run, **config_kwargs):
         ctx.fail(err)
 
     # Pick output directory.
+    outdir_path = Path(outdir)
     prev_run_dirs = []
-    if os.path.isdir(outdir):
-        prev_run_dirs = [x for x in os.listdir(outdir) if os.path.isdir(os.path.join(outdir, x))]
+    if outdir_path.is_dir():
+        prev_run_dirs = [x.name for x in outdir_path.iterdir() if x.is_dir()]
     prev_run_ids = [re.match(r'^\d+', x) for x in prev_run_dirs]
     prev_run_ids = [int(x.group()) for x in prev_run_ids if x is not None]
     cur_run_id = max(prev_run_ids, default=-1) + 1
-    args.run_dir = os.path.join(outdir, f'{cur_run_id:05d}-{run_desc}')
-    assert not os.path.exists(args.run_dir)
+    args.run_dir = str(outdir_path / f'{cur_run_id:05d}-{run_desc}')
+    assert not Path(args.run_dir).exists()
 
     # Print options.
     print()
@@ -537,8 +555,8 @@ def main(ctx, outdir, dry_run, **config_kwargs):
 
     # Create output directory.
     print('Creating output directory...')
-    os.makedirs(args.run_dir)
-    with open(os.path.join(args.run_dir, 'training_options.json'), 'wt') as f:
+    Path(args.run_dir).mkdir(parents=True, exist_ok=False)
+    with open(Path(args.run_dir) / 'training_options.json', 'wt') as f:
         json.dump(args, f, indent=2)
 
     # Launch processes.
