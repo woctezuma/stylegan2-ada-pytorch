@@ -75,7 +75,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install click requests tqdm pyspng ninja imageio-ffmpeg==0.4.3 psutil numpy pillow
+          pip install click requests tqdm pyspng ninja imageio-ffmpeg==0.4.3 psutil numpy pillow scipy
           pip install torch --index-url https://download.pytorch.org/whl/cpu
 
       - name: Test train.py --help
