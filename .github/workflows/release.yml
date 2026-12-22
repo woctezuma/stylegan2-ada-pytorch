@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    branches: [google-colab]
+    paths:
+      - 'README.md'
+
+jobs:
+  release:
+    name: Draft Release from Changelog
+    runs-on: ubuntu-latest
+    if: "contains(github.event.head_commit.message, 'changelog') || contains(github.event.head_commit.message, 'CHANGELOG') || contains(github.event.head_commit.message, 'release')"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract version from README changelog
+        id: version
+        run: |
+          # Try to extract version from recent commits or use date-based versioning
+          VERSION=$(date +%Y.%m.%d)
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Extract changelog from README
+        id: changelog
+        run: |
+          # Extract the changelog section from README (first ~20 lines after "## Changelog")
+          CHANGELOG=$(awk '/^## Changelog/{flag=1;next}/^## /{flag=0}flag' README.md | head -30)
+          echo "changelog<<EOF" >> $GITHUB_OUTPUT
+          echo "$CHANGELOG" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Create Draft Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: Release ${{ steps.version.outputs.version }}
+          body: |
+            ## Changelog
+            ${{ steps.changelog.outputs.changelog }}
+            
+            ## Installation
+            ```bash
+            git clone https://github.com/woctezuma/stylegan2-ada-pytorch.git
+            cd stylegan2-ada-pytorch
+            git checkout google-colab
+            ```
+            
+            ## Documentation
+            - [Fork Features](docs/FORK_FEATURES.md)
+            - [Colab Guide](docs/COLAB_GUIDE.md)
+            - [Migrating from Upstream](docs/MIGRATING_FROM_UPSTREAM.md)
+          draft: true
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

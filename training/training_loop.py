@@ -18,6 +18,7 @@ import torch
 import dnnlib
 from torch_utils import misc
 from torch_utils import training_stats
+from torch_utils import drive_backup
 from torch_utils.ops import conv2d_gradfix
 from torch_utils.ops import grid_sample_gradfix
 
@@ -119,6 +120,7 @@ def training_loop(
     allow_tf32              = False,    # Enable torch.backends.cuda.matmul.allow_tf32 and torch.backends.cudnn.allow_tf32?
     abort_fn                = None,     # Callback function for determining whether to abort training. Must return consistent results across ranks.
     progress_fn             = None,     # Callback function for updating training progress. Called for all ranks.
+    drive_backup_dir        = None,     # Google Drive directory for backing up checkpoints. None = disable.
 ):
     # Initialize.
     start_time = time.time()
@@ -380,6 +382,15 @@ def training_loop(
             if rank == 0:
                 with open(snapshot_pkl, 'wb') as f:
                     pickle.dump(snapshot_data, f)
+
+                # Backup to Google Drive if enabled.
+                if drive_backup_dir is not None:
+                    drive_backup.backup_run_to_drive(
+                        run_dir=run_dir,
+                        drive_base_dir=drive_backup_dir,
+                        patterns=['network-snapshot-*.pkl', 'fakes*.jpg', 'log.txt', 'stats.jsonl'],
+                        verbose=True,
+                    )
 
         # Evaluate metrics.
         if (snapshot_data is not None) and (len(metrics) > 0):
